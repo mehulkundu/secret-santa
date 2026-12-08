@@ -21,14 +21,14 @@ CREATE TABLE IF NOT EXISTS players (
   opened_at TEXT,
   UNIQUE (game_id, name)
 );
-CREATE TABLE IF NOT EXISTS words (
+-- What one person says about another: one row per pair. WITHOUT ROWID keeps each save cheap.
+CREATE TABLE IF NOT EXISTS said (
   by_id INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
   about_id INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
-  word TEXT NOT NULL,
-  PRIMARY KEY (by_id, about_id, word)
-);
+  words TEXT NOT NULL,
+  PRIMARY KEY (by_id, about_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS said_about ON said (about_id);
 
--- Rows read and written per UTC day, to stop new sign-ups before D1's free limit.
-CREATE TABLE IF NOT EXISTS usage (day TEXT PRIMARY KEY, reads INTEGER NOT NULL, writes INTEGER NOT NULL);
--- Without this, "what did people say about X" reads the whole table on every page load.
-CREATE INDEX IF NOT EXISTS words_about ON words (about_id);
+-- Sampled use of the free daily limits.
+CREATE TABLE IF NOT EXISTS usage (day TEXT PRIMARY KEY, reads INTEGER NOT NULL, writes INTEGER NOT NULL, requests INTEGER NOT NULL DEFAULT 0);

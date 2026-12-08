@@ -18,6 +18,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', body, tok
   try {
     res = await fetch(path, {
       method,
+      keepalive: true, // a save started as the page closes still arrives
       headers: token ? { authorization: `Bearer ${token}` } : {},
       body: body ? JSON.stringify(body) : undefined,
     });

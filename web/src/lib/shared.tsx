@@ -85,7 +85,13 @@ export function Philosophy() {
 /** Catch up when someone comes back to the tab: others may have joined or drawn. */
 export function useOnReturn(fn: () => void) {
   useEffect(() => {
-    const back = () => { if (document.visibilityState === 'visible') fn(); };
+    // Phones fire this on every app switch, and each reload spends a request.
+    let last = Date.now();
+    const back = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < 60_000) return;
+      last = Date.now();
+      fn();
+    };
     document.addEventListener('visibilitychange', back);
     return () => document.removeEventListener('visibilitychange', back);
   }, [fn]);
@@ -93,11 +99,12 @@ export function useOnReturn(fn: () => void) {
 
 // Asked once per visit: has the site hit today's free limit?
 let status: Promise<boolean> | undefined;
-export function useFull() {
+export function useFull(ask = true) {
   const [full, setFull] = useStatusState(false);
   useStatusEffect(() => {
+    if (!ask) return;
     status ??= fetch('/api/status').then((r) => r.json() as Promise<{ full?: boolean }>).then((d) => !!d.full, () => false);
     status.then(setFull);
-  }, []);
-  return full;
+  }, [ask]);
+  return ask && full;
 }

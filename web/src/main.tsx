@@ -7,7 +7,8 @@ import { Home } from './pages/home';
 import { Join } from './pages/join';
 import { Player } from './pages/player';
 import { useFull } from '@/lib/shared';
-import { REPO } from '../../shared/prompts.js';
+import { today } from '@/lib/api';
+import { CLOSES, REPO } from '../../shared/prompts.js';
 import './index.css';
 
 const subscribe = (notify: () => void) => {
@@ -16,9 +17,23 @@ const subscribe = (notify: () => void) => {
   return () => window.removeEventListener('hashchange', go);
 };
 
+const Goodbye = () => (
+  <div className="flex min-h-dvh flex-col">
+    <Lights />
+    <main className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+      <h1 className="text-3xl font-semibold">🎁 Secret Santa has closed</h1>
+      <p className="text-mist">Thank you for giving something thoughtful. All groups and names are deleted.</p>
+      <a className="text-marigold underline" href={REPO}>The code is on GitHub</a>
+    </main>
+    <Pines />
+  </div>
+);
+
 function App() {
-  const full = useFull();
   const [, kind, id] = useSyncExternalStore(subscribe, () => location.hash).split('/');
+  const closed = today() >= CLOSES;
+  const full = useFull(!closed && kind !== 'p');
+  if (closed) return <Goodbye />;
   return (
     <div className="flex min-h-dvh flex-col">
       <div id="banner" className="contents" />

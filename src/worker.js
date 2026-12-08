@@ -1,11 +1,16 @@
 import { draw } from './draw.js';
-import { CATEGORIES, WORDS, WORDS_MAX, OWN_MAX, OWN_WORDS, MIN_PICKS, CLOSES, LAST_DAY, REPO } from '../shared/prompts.js';
+import { CATEGORIES, WORDS, WORDS_MAX, OWN_MAX, OWN_WORDS, MIN_PICKS, CLOSES, LAST_DAY } from '../shared/prompts.js';
 
 const MAX_PLAYERS = 60;
 const MIN_PLAYERS = 3;
-// D1 free plan, per UTC day. New groups and joins stop at 85%; the rest is for people already in.
-const FREE = { reads: 5_000_000, writes: 100_000 };
+// Free plan, per UTC day. At 85% new groups and joins stop; at 95% all saving stops,
+// so D1 and the Worker never reach their own walls.
+const FREE = { reads: 5_000_000, writes: 100_000, requests: 100_000 };
 const FULL_AT = 0.85;
+const FROZEN_AT = 0.95;
+// ponytail: usage is sampled 1 in 10 (counting it costs a write). Error is a few percent near
+// the limits, which the 5% margin covers. Use a Durable Object counter if it ever must be exact.
+const SAMPLE = 0.1;
 
 const json = (data, status = 200) =>
   Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
@@ -60,18 +65,32 @@ function meter(db) {
   });
   return { used, prepare: (q) => wrap(db.prepare(q)), batch: async (list) => (await db.batch(list.map((x) => x.s))).map(add) };
 }
-// +1 write: this row itself.
-// ponytail: one write per API request, reads included. Batch or sample it if writes ever get tight.
-const record = (db, { reads, writes }) => db.prepare(
-  `INSERT INTO usage (day, reads, writes) VALUES (date('now'), ?, ?)
-   ON CONFLICT (day) DO UPDATE SET reads = reads + excluded.reads, writes = writes + excluded.writes`
-).bind(reads, writes + 1).run();
+const record = (db, used, scale) => db.prepare(
+  `INSERT INTO usage (day, reads, writes, requests) VALUES (date('now'), ?, ?, ?)
+   ON CONFLICT (day) DO UPDATE SET reads = reads + excluded.reads, writes = writes + excluded.writes,
+   requests = requests + excluded.requests`
+).bind(Math.round(used.reads * scale), Math.round(used.writes * scale) + 1, Math.round(scale)).run();
 
-async function isFull(db, env) {
-  const row = await db.prepare("SELECT reads, writes FROM usage WHERE day = date('now')").first();
-  return !!row && (row.reads >= FREE.reads * FULL_AT || row.writes >= Number(env.WRITE_LIMIT || FREE.writes) * FULL_AT);
+// How much of today is spent (0 to 1, the worst of the three). Remembered for a minute.
+let seen = { at: 0, share: 0 };
+async function spent(db, env) {
+  if (Date.now() - seen.at > 60_000 || env.NO_CACHE) {
+    const row = await db.prepare("SELECT reads, writes, requests FROM usage WHERE day = date('now')").first();
+    const share = row ? Math.max(row.reads / FREE.reads, row.writes / Number(env.WRITE_LIMIT || FREE.writes), row.requests / FREE.requests) : 0;
+    seen = { at: Date.now(), share };
+  }
+  return seen.share;
 }
-const FULL = 'Secret Santa has hit today’s free limit, so no new groups or joins. Try again tomorrow.';
+const FULL = 'Secret Santa has hit today’s free limit, so no new groups or joins. Try again after 5:30 am India time.';
+const FROZEN = 'Today’s free limit is used up, so nothing can be saved. It opens again at 5:30 am India time.';
+
+// Slows down one network hammering the site. Offices share an address, so the limits are roomy.
+async function throttle(request, env, path) {
+  if (env.NO_LIMIT) return;
+  const key = request.headers.get('cf-connecting-ip') || 'local';
+  const limiter = path === '/api/games' ? env.NEW_GROUPS : env.SAVES;
+  if (limiter && !(await limiter.limit({ key })).success) throw new Fail('Too many tries from your network. Wait a minute.', 429);
+}
 
 // Once the names are drawn and the day has come, each person learns who their Santa was.
 const isRevealed = (g) => !!g.drawn_at && !!g.exchange_date && g.exchange_date <= dayFromNow(0);
@@ -109,7 +128,7 @@ async function api(request, db, path, env) {
   }
 
   if (path === '/api/games' && method === 'POST') {
-    if (await isFull(db, env)) throw new Fail(FULL, 503);
+    if (await spent(db, env) >= FULL_AT) throw new Fail(FULL, 503);
     const title = text(body.title, 60);
     const name = text(body.name, 40);
     const budget = Math.floor(Number(body.minBudget));
@@ -148,7 +167,7 @@ async function api(request, db, path, env) {
       return json({ game: publicGame(game), names: results.map((p) => p.name) });
     }
     if (method === 'POST') {
-      if (await isFull(db, env)) throw new Fail(FULL, 503);
+      if (await spent(db, env) >= FULL_AT) throw new Fail(FULL, 503);
       const name = text(body.name, 40);
       if (!name) throw new Fail('Tell us your name.');
       return json({ token: await addPlayer(db, join[1], name, 0) }, 201);
@@ -168,12 +187,11 @@ async function api(request, db, path, env) {
     const to = game.drawn_at && await db.prepare('SELECT name, profile FROM players WHERE id = ? AND game_id = ?')
       .bind(me.gives_to, game.id).first();
     // What I said about others, and (without names) what the group said about my match.
-    const mine = await db.prepare('SELECT about_id, word FROM words WHERE by_id = ?').bind(me.id).all();
-    const said = {};
-    for (const { about_id, word } of mine.results) (said[about_id] ??= []).push(word);
-    const heard = to && await db.prepare(
-      'SELECT word, COUNT(*) AS count FROM words WHERE about_id = ? AND by_id != ? GROUP BY word ORDER BY count DESC, word'
-    ).bind(me.gives_to, me.id).all();
+    const mine = await db.prepare('SELECT about_id, words FROM said WHERE by_id = ?').bind(me.id).all();
+    const said = Object.fromEntries(mine.results.map((r) => [r.about_id, JSON.parse(r.words)]));
+    const heard = to && await db.prepare('SELECT words FROM said WHERE about_id = ? AND by_id != ?').bind(me.gives_to, me.id).all();
+    const counts = {};
+    for (const row of heard ? heard.results : []) for (const w of JSON.parse(row.words)) counts[w] = (counts[w] || 0) + 1;
     // The one time a pairing is read from the other side: your own Santa, on or after reveal day.
     const santa = isRevealed(game) && await db.prepare('SELECT name FROM players WHERE gives_to = ? AND game_id = ?')
       .bind(me.id, game.id).first();
@@ -186,7 +204,7 @@ async function api(request, db, path, env) {
         profile: cleanProfile(JSON.parse(me.profile)), ideas: me.ideas, opened: !!me.opened_at,
       },
       players: results.map((p) => ({ id: p.id, name: p.name, organiser: !!p.is_organiser, ready: !!p.ready, opened: !!p.opened_at })),
-      recipient: to ? { name: to.name, profile: cleanProfile(JSON.parse(to.profile)), words: heard.results } : null,
+      recipient: to ? { name: to.name, profile: cleanProfile(JSON.parse(to.profile)), words: Object.entries(counts).map(([word, count]) => ({ word, count })).sort((a, b) => b.count - a.count || a.word.localeCompare(b.word)) } : null,
     });
   }
 
@@ -230,7 +248,7 @@ async function api(request, db, path, env) {
     return json({ ok: true });
   }
 
-  // Everything goes: people, pages, pairings. Words go with their people (cascade).
+  // Everything goes: people, pages, pairings. What was said goes with its people (cascade).
   if (path === '/api/game' && method === 'DELETE') {
     if (!me.is_organiser) throw new Fail('Only the organiser can delete the group.', 403);
     await db.batch([
@@ -258,10 +276,10 @@ async function api(request, db, path, env) {
     if (!them) throw new Fail('You can only describe other people in your group.', 404);
     const words = WORDS.filter((w) => Array.isArray(body.words) && body.words.includes(w));
     if (words.length > WORDS_MAX) throw new Fail(`Pick up to ${WORDS_MAX} words.`);
-    await db.batch([
-      db.prepare('DELETE FROM words WHERE by_id = ? AND about_id = ?').bind(me.id, id),
-      ...words.map((w) => db.prepare('INSERT INTO words (by_id, about_id, word) VALUES (?, ?, ?)').bind(me.id, id, w)),
-    ]);
+    await (words.length
+      ? db.prepare('INSERT INTO said (by_id, about_id, words) VALUES (?, ?, ?) ON CONFLICT (by_id, about_id) DO UPDATE SET words = excluded.words')
+        .bind(me.id, id, JSON.stringify(words))
+      : db.prepare('DELETE FROM said WHERE by_id = ? AND about_id = ?').bind(me.id, id)).run();
     return json({ ok: true });
   }
 
@@ -301,40 +319,39 @@ async function api(request, db, path, env) {
   throw new Fail('Not found', 404);
 }
 
-const GOODBYE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Secret Santa has closed</title>
-<body style="margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;padding:24px;background:#11392f;color:#fbfcf8;font:18px/1.6 Georgia,serif">
-<h1>🎁 Secret Santa has closed</h1>
-<p>Thank you for giving something thoughtful.<br>All groups and names have been deleted.</p>
-<p><a style="color:#f4b23e" href="${REPO}">The code is on GitHub</a></p>`;
-
+// The page itself is a static file (free, and still loads when the limits are spent).
+// Only /api/* runs this Worker.
 const isClosed = (env) => dayFromNow(0) >= (env.END_DATE || CLOSES);
 
 export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
-    const isApi = pathname.startsWith('/api/');
-    if (isClosed(env)) {
-      if (isApi) return json({ error: 'Secret Santa has closed for the season.' }, 410);
-      return new Response(GOODBYE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
-    }
-    if (!isApi) return env.ASSETS.fetch(request);
+    if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    if (isClosed(env)) return json({ error: 'Secret Santa has closed for the season.' }, 410);
     const db = meter(env.DB);
+    const saving = request.method !== 'GET' && pathname !== '/api/mine';
     try {
-      if (pathname === '/api/status') return json({ full: await isFull(env.DB, env) });
+      if (saving) {
+        await throttle(request, env, pathname);
+        if (await spent(db, env) >= FROZEN_AT) throw new Fail(FROZEN, 503);
+      }
+      if (pathname === '/api/status') return json({ full: await spent(db, env) >= FULL_AT });
       return await api(request, db, pathname, env);
     } catch (e) {
       if (e instanceof Fail) return json({ error: e.message }, e.status);
       console.error(e);
+      // D1's own daily limit, if we ever get there anyway.
+      if (/daily.*limit|limit.*exceeded|exceeded.*limit/i.test(String(e))) return json({ error: FROZEN }, 503);
       return json({ error: 'Something broke on our side. Try again.' }, 500);
     } finally {
-      if (db.used.reads || db.used.writes) ctx.waitUntil(record(env.DB, db.used).catch(console.error));
+      const rate = Number(env.SAMPLE || SAMPLE);
+      if (Math.random() < rate) ctx.waitUntil(record(env.DB, db.used, 1 / rate).catch(console.error));
     }
   },
 
   // Cron, just after the site closes: delete everything people typed.
   async scheduled(_event, env) {
     if (!isClosed(env)) return;
-    await env.DB.batch(['words', 'players', 'games', 'usage'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+    await env.DB.batch(['said', 'players', 'games', 'usage'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   },
 };

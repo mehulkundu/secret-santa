@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { WORDS, WORDS_MAX } from '../../../shared/prompts.js';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
@@ -11,15 +11,37 @@ import { Emoji, Sheet } from '@/lib/shared';
 export function Words({ data, token }: { data: Data; token: string }) {
   const [said, setSaid] = useState(data.said);
   const queue = useRef(Promise.resolve()); // saves go out in the order they were tapped
+  // Several taps become one save: wait until the person pauses, or leaves the page.
+  const waiting = useRef(new Map<number, string[]>());
+  const timer = useRef(0);
+  const flush = useRef(() => {
+    clearTimeout(timer.current);
+    for (const [id, words] of waiting.current) {
+      queue.current = queue.current
+        .then(() => api(`/api/words/${id}`, { method: 'PUT', token, body: { words } }))
+        .then(() => {}, (e) => void toast.error(`Not saved: ${e.message}`));
+    }
+    waiting.current.clear();
+  }).current;
+  useEffect(() => {
+    document.addEventListener('visibilitychange', flush);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', flush);
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, [flush]);
+
   const others = data.players.filter((p) => p.id !== data.me.id);
   if (!others.length) return null;
 
   const pick = (id: number, words: string[]) => {
     if (words.length > WORDS_MAX) return void toast(`Pick up to ${WORDS_MAX} words`);
     setSaid((s) => ({ ...s, [id]: words }));
-    queue.current = queue.current
-      .then(() => api(`/api/words/${id}`, { method: 'PUT', token, body: { words } }))
-      .then(() => {}, (e) => void toast.error(`Not saved: ${e.message}`));
+    waiting.current.set(id, words);
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(flush, 1500);
   };
 
   return (

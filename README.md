@@ -21,9 +21,10 @@ Rules that must stay true (one dated exception: on or after the reveal day, in I
 ## Season and limits
 
 - Closes as 10 January 2027 starts (India time). The Worker serves one goodbye page and a cron deletes all data. Dates live in `shared/prompts.js`; the cron is in `wrangler.jsonc`.
-- At 85% of D1's free daily rows, new groups and joins pause until the next UTC day. People already in keep playing.
+- Free-plan guards (all per UTC day, counted by sampling 1 request in 10): at 85% of rows read, rows written or requests, new groups and joins pause; at 95% all saving pauses.
+- The page is a static file, so only `/api/*` spends Worker requests. Saves are rate limited per address. Word taps are batched, and returning to the tab refreshes at most once a minute.
 
-Not built: accounts or email (a lost personal link cannot be recovered), reminders, rate limiting.
+Not built: accounts or email (a lost personal link cannot be recovered), reminders.
 
 ## Run your own
 
