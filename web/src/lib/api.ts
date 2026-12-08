@@ -1,0 +1,86 @@
+import { toast } from '@/components/ui/toast';
+
+export type Profile = { interests: string[]; picks: Record<string, string[]> };
+export type Game = { code: string; title: string; minBudget: number; date: string; note: string; drawn: boolean; revealed: boolean };
+export type Player = { id: number; name: string; organiser: boolean; ready: boolean; opened: boolean };
+export type Mine = Game & { token: string; name: string; organiser: boolean; ready: boolean; opened: boolean; names: string[] };
+export type Data = {
+  game: Game;
+  me: Player & { profile: Profile; ideas: string };
+  players: Player[];
+  recipient: { name: string; profile: Profile; words: { word: string; count: number }[] } | null;
+  said: Record<number, string[]>;
+  santa: string | null;
+};
+
+export async function api<T = unknown>(path: string, { method = 'GET', body, token }: { method?: string; body?: unknown; token?: string } = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error('No connection. Check your internet and try again.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), { status: res.status });
+  return data as T;
+}
+
+// Personal links remembered on this device, so people can find their way back.
+export function saved(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem('parchi') || '{}'); } catch { return {}; }
+}
+export function remember(token: string, label: string) {
+  try { localStorage.setItem('parchi', JSON.stringify({ ...saved(), [token]: label })); } catch { /* private mode */ }
+}
+
+export function forget(token: string) {
+  const all = saved();
+  delete all[token];
+  try { localStorage.setItem('parchi', JSON.stringify(all)); } catch { /* private mode */ }
+}
+
+/** The groups this device belongs to. Dead links are dropped from the device. */
+export async function myGroups(): Promise<Mine[]> {
+  const tokens = Object.keys(saved()).slice(-50);
+  if (!tokens.length) return [];
+  const { groups } = await api<{ groups: Mine[] }>('/api/mine', { method: 'POST', body: { tokens } });
+  const alive = new Set(groups.map((g) => g.token));
+  tokens.filter((t) => !alive.has(t)).forEach(forget);
+  return groups;
+}
+
+/** Today, in the person's own time zone, as yyyy-mm-dd. */
+// India's calendar, the same one the server uses.
+const fromNow = (days: number) => new Date(Date.now() + 5.5 * 36e5 + days * 864e5).toISOString().slice(0, 10);
+export const today = () => fromNow(0);
+export const tomorrow = () => fromNow(1);
+
+export function countdown(date: string) {
+  const days = Math.round((Date.parse(date) - Date.parse(today())) / 864e5);
+  return days > 1 ? `${days} days to go` : days === 1 ? 'Tomorrow' : days === 0 ? 'Today' : 'Reveal day has passed';
+}
+
+export const link = (path: string) => `${location.origin}/#/${path}`;
+
+/** Resolves to true once the link has actually gone somewhere. */
+export async function share(url: string, text: string) {
+  if (navigator.share) {
+    try { await navigator.share({ text, url }); return true; } catch (e) { if ((e as Error).name === 'AbortError') return false; }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.success('Link copied. Paste it somewhere safe.');
+    return true;
+  } catch {
+    return prompt('Copy this link', url) !== null;
+  }
+}
+
+export const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+export const day = (d: string) => new Date(`${d}T00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' });
+export const terms = (g: Game) =>
+  `Spend at least ${rupees(g.minBudget)}, and as much more as your heart likes.${g.date ? ` Gifts are swapped and Santas revealed on ${day(g.date)}.` : ''}`;

@@ -1,0 +1,105 @@
+@layer ui-sdk;
+
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/lora";
+@import "@fontsource-variable/lora/wght-italic.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: 'Lora Variable', Georgia, serif;
+    --color-pine: #11392f;
+    --color-paper: #fbfcf8;
+    --color-mist: #cfdcd3;
+    --color-marigold: #f4b23e;
+    --color-ink: #1d2a5c;
+    --color-post: #a81f2d;
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+    /* Letter paper is the surface; the pine green sits behind it. */
+    --background: #fbfcf8; --foreground: #1d2a5c;
+    --card: #fbfcf8; --card-foreground: #1d2a5c;
+    --popover: #fbfcf8; --popover-foreground: #1d2a5c;
+    --primary: #a81f2d; --primary-foreground: #ffffff;
+    --secondary: #eef0f5; --secondary-foreground: #1d2a5c;
+    --muted: #eef0ea; --muted-foreground: #5b6482;
+    --accent: #eef0ea; --accent-foreground: #1d2a5c;
+    --destructive: #a81f2d;
+    --border: #dcded9; --input: #d3d6cf; --ring: #f4b23e;
+    --radius: 0.625rem;
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html { @apply font-sans; font-size: 17px; }
+  body { @apply text-paper; font-variant-numeric: lining-nums; min-height: 100dvh; background: radial-gradient(120% 60% at 50% 0%, #1d5645, #11392f 55%, #0d2e26) fixed #11392f; }
+}
+
+/* Candy-cane edge for the card that matters on a screen. */
+.candy {
+  border: 5px solid transparent;
+  background: linear-gradient(var(--card), var(--card)) padding-box,
+    repeating-linear-gradient(135deg, #b4222f 0 12px, #fbfcf8 12px 24px) border-box;
+}
+
+/* Snow: two layers of flakes drifting at different speeds, behind everything. */
+body::before, body::after {
+  content: ''; position: fixed; inset: -400px 0 0; z-index: -1; pointer-events: none;
+  background-image:
+    radial-gradient(2.5px 2.5px at 40px 60px, #fff 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 190px 170px, #fff 50%, transparent 52%),
+    radial-gradient(2px 2px at 300px 300px, #fff 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 110px 350px, #fff 50%, transparent 52%);
+  background-size: 400px 400px; opacity: .55; animation: snow 22s linear infinite;
+}
+body::after { background-position: 200px 130px; opacity: .3; animation-duration: 38s; }
+@keyframes snow { to { translate: 0 400px; } }
+.bulb { filter: drop-shadow(0 0 5px currentColor); animation: twinkle 2.8s ease-in-out infinite; }
+@keyframes twinkle { 50% { opacity: .4; } }
+.unfold { animation: unfold .8s cubic-bezier(.2, .8, .2, 1); transform-origin: top center; }
+@keyframes unfold { from { transform: perspective(900px) rotateX(-80deg); opacity: .2; } }
+@media (prefers-reduced-motion: reduce) {
+  body::before, body::after, .bulb, .unfold { animation: none; }
+}
