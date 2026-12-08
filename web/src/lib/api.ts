@@ -26,7 +26,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', body, tok
     throw new Error('No connection. Check your internet and try again.');
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error(data.error || (res.status === 429 ? 'The site is at today’s limit. Try again after 5:30 am India time.' : 'Something went wrong.')), { status: res.status });
   return data as T;
 }
 

@@ -3,8 +3,8 @@ import { CATEGORIES, WORDS, WORDS_MAX, OWN_MAX, OWN_WORDS, MIN_PICKS, CLOSES, LA
 
 const MAX_PLAYERS = 60;
 const MIN_PLAYERS = 3;
-// Free plan, per UTC day. At 85% new groups and joins stop; at 95% all saving stops,
-// so D1 and the Worker never reach their own walls.
+// Free plan, per UTC day. At 85% of any limit new groups and joins stop; at 95% of writes
+// all saving stops, so D1 never reaches its own wall. (Refusing a save gives back no requests.)
 const FREE = { reads: 5_000_000, writes: 100_000, requests: 100_000 };
 const FULL_AT = 0.85;
 const FROZEN_AT = 0.95;
@@ -72,14 +72,15 @@ const record = (db, used, scale) => db.prepare(
 ).bind(Math.round(used.reads * scale), Math.round(used.writes * scale) + 1, Math.round(scale)).run();
 
 // How much of today is spent (0 to 1, the worst of the three). Remembered for a minute.
-let seen = { at: 0, share: 0 };
+let seen = { at: 0, share: 0, writes: 0 };
 async function spent(db, env) {
   if (Date.now() - seen.at > 60_000 || env.NO_CACHE) {
     const row = await db.prepare("SELECT reads, writes, requests FROM usage WHERE day = date('now')").first();
-    const share = row ? Math.max(row.reads / FREE.reads, row.writes / Number(env.WRITE_LIMIT || FREE.writes), row.requests / FREE.requests) : 0;
-    seen = { at: Date.now(), share };
+    const writes = row ? row.writes / Number(env.WRITE_LIMIT || FREE.writes) : 0;
+    const share = row ? Math.max(writes, row.reads / FREE.reads, row.requests / FREE.requests) : 0;
+    seen = { at: Date.now(), share, writes };
   }
-  return seen.share;
+  return seen;
 }
 const FULL = 'Secret Santa has hit today’s free limit, so no new groups or joins. Try again after 5:30 am India time.';
 const FROZEN = 'Today’s free limit is used up, so nothing can be saved. It opens again at 5:30 am India time.';
@@ -128,7 +129,7 @@ async function api(request, db, path, env) {
   }
 
   if (path === '/api/games' && method === 'POST') {
-    if (await spent(db, env) >= FULL_AT) throw new Fail(FULL, 503);
+    if ((await spent(db, env)).share >= FULL_AT) throw new Fail(FULL, 503);
     const title = text(body.title, 60);
     const name = text(body.name, 40);
     const budget = Math.floor(Number(body.minBudget));
@@ -167,7 +168,7 @@ async function api(request, db, path, env) {
       return json({ game: publicGame(game), names: results.map((p) => p.name) });
     }
     if (method === 'POST') {
-      if (await spent(db, env) >= FULL_AT) throw new Fail(FULL, 503);
+      if ((await spent(db, env)).share >= FULL_AT) throw new Fail(FULL, 503);
       const name = text(body.name, 40);
       if (!name) throw new Fail('Tell us your name.');
       return json({ token: await addPlayer(db, join[1], name, 0) }, 201);
@@ -333,9 +334,9 @@ export default {
     try {
       if (saving) {
         await throttle(request, env, pathname);
-        if (await spent(db, env) >= FROZEN_AT) throw new Fail(FROZEN, 503);
+        if ((await spent(db, env)).writes >= FROZEN_AT) throw new Fail(FROZEN, 503);
       }
-      if (pathname === '/api/status') return json({ full: await spent(db, env) >= FULL_AT });
+      if (pathname === '/api/status') return json({ full: (await spent(db, env)).share >= FULL_AT });
       return await api(request, db, pathname, env);
     } catch (e) {
       if (e instanceof Fail) return json({ error: e.message }, e.status);
