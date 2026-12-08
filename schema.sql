@@ -30,3 +30,5 @@ CREATE TABLE IF NOT EXISTS words (
 
 -- Rows read and written per UTC day, to stop new sign-ups before D1's free limit.
 CREATE TABLE IF NOT EXISTS usage (day TEXT PRIMARY KEY, reads INTEGER NOT NULL, writes INTEGER NOT NULL);
+-- Without this, "what did people say about X" reads the whole table on every page load.
+CREATE INDEX IF NOT EXISTS words_about ON words (about_id);
