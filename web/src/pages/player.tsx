@@ -11,6 +11,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { toast } from '@/components/ui/toast';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { api, day, forget, link, remember, share, terms, today, tomorrow, type Data } from '@/lib/api';
 import { PageTitle, Sheet, useBusy, useOnReturn } from '@/lib/shared';
@@ -193,6 +194,49 @@ function RevealDay({ data, token, reload }: { data: Data; token: string; reload:
   );
 }
 
+function Manage({ data, token, reload }: { data: Data; token: string; reload: () => Promise<unknown> }) {
+  const { game, me, players } = data;
+  const [busy, run] = useBusy();
+  const rename = (path: string, field: string) => (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const body = { [field]: new FormData(e.currentTarget).get(field) };
+    run(async () => { await api(path, { method: 'PUT', token, body }); await reload(); toast.success('Saved.'); });
+  };
+  const field = (path: string, key: string, label: string, value: string, max: number) => (
+    <form key={value} onSubmit={rename(path, key)} className="flex flex-col gap-2">
+      <label htmlFor={key} className="font-medium">{label}</label>
+      <div className="flex gap-2">
+        <Input id={key} name={key} required maxLength={max} defaultValue={value} />
+        <Button type="submit" variant="outline" disabled={busy}>Save</Button>
+      </div>
+    </form>
+  );
+  return (
+    <Fold title={me.organiser ? 'Names and group' : 'Change your name'}>
+      <div className="flex flex-col gap-5">
+        {field('/api/me/name', 'name', 'Your name', me.name, 40)}
+        {me.organiser && (
+          <>
+            {field('/api/game/title', 'title', 'Group name', game.title, 60)}
+            <Confirm
+              trigger={<Button variant="destructive" disabled={busy}>Delete this group</Button>}
+              title={`Delete “${game.title}”?`}
+              description={`All ${players.length} people lose their pages${game.drawn ? ', their matches' : ''} and their links. This cannot be undone, and the site can’t tell them, so please do.`}
+              action="Delete for everyone"
+              onConfirm={() => run(async () => {
+                await api('/api/game', { method: 'DELETE', token });
+                forget(token);
+                toast.success('Group deleted.');
+                location.hash = '#/';
+              })}
+            />
+          </>
+        )}
+      </div>
+    </Fold>
+  );
+}
+
 export function Player({ token }: { token: string }) {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState('');
@@ -259,7 +303,7 @@ export function Player({ token }: { token: string }) {
           <Words data={data} token={token} />
         </>
       )}
-
+      <Manage data={data} token={token} reload={reload} />
     </>
   );
 }

@@ -74,4 +74,12 @@ assert.equal((await make('2027-01-10'))[0], 400, 'not past the closing date');
 assert.equal((await call('/api/status'))[1].full, false);
 const [, early] = await make(ist(3));
 assert.equal((await call('/api/game/date', 'PUT', { date: ist(0) }, early.token))[0], 400, 'before the draw, today is too soon');
+// Renaming, then deleting a drawn group.
+assert.equal((await call('/api/me/name', 'PUT', { name: 'asha ' }, tokens[1]))[0], 409, 'no duplicate names');
+assert.equal((await call('/api/me/name', 'PUT', { name: 'Renamed' }, tokens[1]))[0], 200);
+assert.equal((await call('/api/game/title', 'PUT', { title: 'x' }, tokens[1]))[0], 403);
+assert.equal((await call('/api/game/title', 'PUT', { title: 'E2E test' }, org))[0], 200);
+assert.equal((await call('/api/game', 'DELETE', null, tokens[1]))[0], 403, 'only organiser deletes');
+assert.equal((await call('/api/game', 'DELETE', null, org))[0], 200);
+for (const t of tokens) assert.equal((await call('/api/me', 'GET', null, t))[0], 401, 'every link is dead');
 console.log('e2e ok');

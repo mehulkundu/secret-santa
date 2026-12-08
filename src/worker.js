@@ -158,7 +158,7 @@ async function api(request, db, path, env) {
   // Everything below needs a personal link.
   const token = (request.headers.get('authorization') || '').replace(/^Bearer /, '');
   const me = token && await db.prepare('SELECT * FROM players WHERE token = ?').bind(token).first();
-  if (!me) throw new Fail('This personal link no longer works.', 401);
+  if (!me) throw new Fail('This personal link no longer works. The organiser may have deleted the group.', 401);
   const game = await db.prepare('SELECT * FROM games WHERE id = ?').bind(me.game_id).first();
 
   if (path === '/api/me' && method === 'GET') {
@@ -207,6 +207,36 @@ async function api(request, db, path, env) {
     if (!me.is_organiser) throw new Fail('Only the organiser can change the reveal day.', 403);
     if (isRevealed(game)) throw new Fail('The Santas are already revealed, so the day is fixed.', 409);
     await db.prepare('UPDATE games SET exchange_date = ? WHERE id = ?').bind(revealDay(body.date, dayFromNow(game.drawn_at ? 0 : 1)), game.id).run();
+    return json({ ok: true });
+  }
+
+  if (path === '/api/me/name' && method === 'PUT') {
+    const name = text(body.name, 40);
+    if (!name) throw new Fail('Tell us your name.');
+    try {
+      await db.prepare('UPDATE players SET name = ? WHERE id = ?').bind(name, me.id).run();
+    } catch (e) {
+      if (String(e).includes('UNIQUE')) throw new Fail('Someone in this group already uses that name.', 409);
+      throw e;
+    }
+    return json({ ok: true });
+  }
+
+  if (path === '/api/game/title' && method === 'PUT') {
+    if (!me.is_organiser) throw new Fail('Only the organiser can rename the group.', 403);
+    const title = text(body.title, 60);
+    if (!title) throw new Fail('Give the group a name.');
+    await db.prepare('UPDATE games SET title = ? WHERE id = ?').bind(title, game.id).run();
+    return json({ ok: true });
+  }
+
+  // Everything goes: people, pages, pairings. Words go with their people (cascade).
+  if (path === '/api/game' && method === 'DELETE') {
+    if (!me.is_organiser) throw new Fail('Only the organiser can delete the group.', 403);
+    await db.batch([
+      db.prepare('DELETE FROM players WHERE game_id = ?').bind(game.id),
+      db.prepare('DELETE FROM games WHERE id = ?').bind(game.id),
+    ]);
     return json({ ok: true });
   }
 
