@@ -14,7 +14,7 @@ export const CATEGORIES = [
   { key: 'move', title: 'Sport and movement', options: ['Cricket', 'Football', 'Badminton', 'Running', 'Cycling', 'Swimming', 'Gym', 'Yoga', 'Chess', 'Run clubs', 'Pickleball', 'Padel', 'Bouldering', 'Pilates'] },
   { key: 'drink', title: 'Food and drink', options: ['Chai', 'Filter coffee', 'Coffee', 'Chocolate', 'Mithai', 'Spicy food', 'Something salty', 'Fruit', 'Vegetarian', 'Vegan', 'Jain food', 'Eats everything', 'Matcha', 'Boba', 'Iced coffee', 'Korean food', 'High protein'] },
   { key: 'believe', title: 'Beliefs and practices', options: ['Faith and prayer', 'Spirituality', 'Meditation', 'Astrology', 'Tarot', 'Living with less', 'Caring for the planet', 'Animal welfare', 'Volunteering', 'Festivals with family', 'Manifesting', 'Therapy and self-care'] },
-  { key: 'person', title: 'People say I am', options: ['Calm', 'Chatty', 'Funny', 'Sentimental', 'Practical', 'Curious', 'Organised', 'Messy', 'A homebody', 'Adventurous', 'A night owl', 'A morning person', 'A yapper', 'Always has the tea', 'The main character', 'Chronically online', 'Always on aux', 'Golden retriever energy', 'The group chat memer'] },
+  { key: 'person', title: 'People say I am', options: ['Calm', 'Chatty', 'Funny', 'Sentimental', 'Practical', 'Curious', 'Organised', 'Messy', 'A homebody', 'Adventurous', 'A night owl', 'A morning person', 'A yapper', 'Always has the tea', 'The main character', 'Chronically online', 'Always on aux', 'Golden retriever energy', 'Black cat energy', 'Orange cat energy', 'The group chat memer', 'The mom friend', 'The therapist friend', 'Always on a side quest', 'Knows a guy for everything'] },
   { key: 'love', title: 'Gifts that make me happy', options: ['Handmade', 'Something useful', 'Something sentimental', 'An experience together', 'Food to share', 'A handwritten letter', 'A complete surprise', 'Second-hand finds', 'Something living', 'Something aesthetic', 'Fandom merch'] },
   { key: 'avoid', title: 'Please don’t get me', options: ['Sweets', 'Perfume', 'Candles', 'Clothes', 'Showpieces', 'Mugs', 'Plants', 'Alcohol', 'Leather', 'Anything with nuts'] },
 ];
@@ -27,8 +27,9 @@ export const WORDS = [
   'The planner', 'The storyteller', 'Quietly brilliant', 'Full of energy', 'Sentimental', 'Practical', 'Adventurous',
   'Always cold', 'Chai powered', 'The one who remembers birthdays', 'Secretly competitive',
   // Gen Z, still kind: teasing that lands as a compliment.
-  'Main character energy', 'Spills the tea', 'Certified yapper', 'Always on aux', 'Golden retriever energy', 'Chronically online',
+  'Main character energy', 'Spills the tea', 'Certified yapper', 'Always on aux', 'Golden retriever energy', 'Black cat energy', 'Orange cat energy', 'Chronically online',
   'The group chat memer', 'The hype person', 'Lowkey iconic', 'Unbothered', 'Has rizz', 'Gym rat',
+  'The mom friend', 'The therapist friend', 'Always on a side quest', 'Knows a guy for everything', 'Has the best lore', 'Aura farmer',
 ];
 
 const pairs = `
@@ -55,6 +56,7 @@ Manifesting=🌠|Therapy and self-care=🫶
 A yapper=🗣️|Always has the tea=🫖|The main character=🌟|Chronically online=📱|Always on aux=🎧|Golden retriever energy=🐶|The group chat memer=🤪
 Something aesthetic=🪞|Fandom merch=🧸
 Main character energy=🌟|Spills the tea=🫖|Certified yapper=🗣️|The hype person=📣|Lowkey iconic=💅|Unbothered=😎|Has rizz=😏|Gym rat=🏋️
+Black cat energy=🐈‍⬛|Orange cat energy=🐈|The mom friend=🧺|The therapist friend=🛋️|Always on a side quest=🗺️|Knows a guy for everything=🔌|Has the best lore=📖|Aura farmer=🕶️
 `;
 export const EMOJI = Object.fromEntries(pairs.trim().split(/[\n|]/).map((p) => p.split('=')));
 
