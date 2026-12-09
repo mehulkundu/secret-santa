@@ -81,6 +81,25 @@ export async function share(url: string, text: string) {
   }
 }
 
+/** The one invite message, the same whether it's shared or copied. The link goes last, inside the text,
+ *  so every app keeps the order (passing it as `url` lets some put it first). */
+type Invite = Pick<Game, 'code' | 'title' | 'minBudget' | 'date'>;
+export const inviteText = (g: Invite) => [
+  `🎅 You're invited to our Secret Santa: ${g.title}`,
+  `🎁 At least ${rupees(g.minBudget)} a gift${g.date ? ` · 📅 swapped on ${day(g.date)}` : ''}`,
+  'Join, then tap a few things that sound like you. Names get drawn once everyone is in.',
+  link(`j/${g.code}`),
+].join('\n');
+
+export async function sendInvite(g: Invite, copyOnly = false) {
+  const text = inviteText(g);
+  if (!copyOnly && navigator.share) {
+    try { await navigator.share({ text }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(text); toast.success('Invite copied. Paste it in your group chat.'); }
+  catch { prompt('Copy this invite', text); }
+}
+
 export const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 export const day = (d: string) => new Date(`${d}T00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' });
 export const terms = (g: Game) =>

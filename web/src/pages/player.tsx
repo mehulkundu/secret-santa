@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { AppShell, Panel, SectionNav, type Tab } from '@/lib/shell';
 import { toast } from '@/components/ui/toast';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
-import { api, day, forget, link, remember, share, terms, today, tomorrow, type Data } from '@/lib/api';
+import { api, day, forget, link, remember, sendInvite, share, terms, today, tomorrow, type Data } from '@/lib/api';
 import { Facts, Section, Sheet, useBusy, useOnReturn } from '@/lib/shared';
 import { Gift } from '@/lib/festive';
 import Chit from './chit';
@@ -73,7 +73,7 @@ function Group({ data, token, reload }: { data: Data; token: string; reload: () 
       </ItemGroup>
       <div className="flex gap-2">
         <Button variant={!me.ready || (me.organiser && canDraw) ? 'outline' : 'default'} className="flex-1"
-          onClick={() => share(link(`j/${game.code}`), `Join our Secret Santa: ${game.title}`)}>
+          onClick={() => sendInvite(game)}>
           <Share2Icon data-icon="inline-start" />Share invite link
         </Button>
         <Button variant="ghost" size="icon" aria-label="Refresh list" disabled={busy} onClick={() => run(reload)}>
@@ -218,10 +218,8 @@ function Manage({ data, token, reload, host }: { data: Data; token: string; relo
       </div>
     </form>
   );
-  const copy = () => navigator.clipboard.writeText(link(`j/${game.code}`))
-    .then(() => toast.success('Group link copied.'), () => toast.error('Could not copy. Try again.'));
   const Frame = host ? ({ children }: { children: ReactNode }) => (
-    <Section title="Group settings" action={!game.drawn && <Button variant="outline" size="sm" onClick={copy}><CopyIcon data-icon="inline-start" />Copy group link</Button>}>
+    <Section title="Group settings" action={!game.drawn && <Button variant="outline" size="sm" onClick={() => sendInvite(game, true)}><CopyIcon data-icon="inline-start" />Copy invite</Button>}>
       {children}
     </Section>
   )

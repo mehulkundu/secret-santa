@@ -139,7 +139,7 @@ async function api(request, db, path, env) {
     const code = hex(8);
     await db.prepare('INSERT INTO games (code, title, min_budget, exchange_date) VALUES (?, ?, ?, ?)')
       .bind(code, title, budget, date).run();
-    return json({ token: await addPlayer(db, code, name, 1) }, 201);
+    return json({ token: await addPlayer(db, code, name, 1), code }, 201);
   }
 
   // The group cards on a device's home screen. Links that no longer work are left out.

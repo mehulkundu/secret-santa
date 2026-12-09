@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { PlusIcon } from 'lucide-react';
+import { PlusIcon, Share2Icon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { LAST_DAY } from '../../../shared/prompts.js';
-import { api, countdown, day, myGroups, remember, rupees, saved, tomorrow, type Mine } from '@/lib/api';
+import { api, countdown, day, link, myGroups, remember, rupees, saved, sendInvite, tomorrow, type Mine } from '@/lib/api';
 import { PageTitle, Philosophy, SHEET, Sheet, Submit, useBusy, useFull, useOnReturn } from '@/lib/shared';
 import { GlowCard, Step, Steps } from '@/lib/festive';
 import { Loading } from './states';
@@ -62,21 +62,31 @@ function StartForm() {
   const [step, setStep] = useState(1);
   const [v, setV] = useState({ title: '', name: '', minBudget: '500', date: '' });
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((o) => ({ ...o, [k]: e.target.value }));
-  const ok = [v.title.trim() && v.name.trim(), Number(v.minBudget) >= 1 && v.date];
-  const start = () => run(async () => {
-    const { token } = await api<{ token: string }>('/api/games', { method: 'POST', body: v });
-    remember(token, v.title);
-    location.hash = `#/p/${token}`;
+  const ok = [v.title.trim() && v.name.trim(), Number(v.minBudget) >= 1 && v.date, true];
+  // The group is made when step 2 is done, so step 3 has a real invite link to share.
+  const [made, setMade] = useState<{ token: string; code: string }>();
+  const create = () => run(async () => {
+    const g = await api<{ token: string; code: string }>('/api/games', { method: 'POST', body: v });
+    remember(g.token, v.title);
+    setMade(g);
+    setStep(3);
   });
+  const invite = made && link(`j/${made.code}`);
   if (full) return null; // the banner at the top says why
   return (
     <section id="start" className="flex scroll-mt-24 flex-col gap-3">
       <h2 className="type-subhead text-mist">Start a group</h2>
       <div className="candy letter">
         <Steps step={step} onStepChange={setStep}
-          linear completeButtonText="Start the group" onFinalStepCompleted={start}
-          nextButtonProps={{ disabled: busy || !ok[step - 1] }}>
-          <Step title="Your group" description="Who’s playing">
+          linear disableStepIndicators={!!made} completeButtonText="Continue"
+          onFinalStepCompleted={() => { location.hash = `#/p/${made!.token}`; }}
+          footerClassName="border-t"
+          backButtonProps={{ className: made ? 'invisible' : '' }}
+          nextButtonProps={{
+            disabled: busy || !ok[step - 1],
+            onClick: (e) => { if (step === 2 && !made) { e.preventDefault(); create(); } },
+          }}>
+          <Step title="Group" description="Who’s playing">
             <FieldGroup className="py-4">
               <Field>
                 <FieldLabel htmlFor="title">Group name</FieldLabel>
@@ -89,7 +99,7 @@ function StartForm() {
               </Field>
             </FieldGroup>
           </Step>
-          <Step title="The gift" description="Spend and day">
+          <Step title="Gift" description="Spend and day">
             <FieldGroup className="py-4">
               <Field>
                 <FieldLabel htmlFor="minBudget">Minimum spend per gift (₹)</FieldLabel>
@@ -101,6 +111,18 @@ function StartForm() {
                 <Input id="date" type="date" min={tomorrow()} max={LAST_DAY} required value={v.date} onChange={set('date')} />
                 <FieldDescription>You swap gifts, and everyone finds out who their Santa was. Latest 9 January: the site closes on the 10th.</FieldDescription>
               </Field>
+            </FieldGroup>
+          </Step>
+          <Step title="Share" description="Send the link">
+            <FieldGroup className="py-4">
+              <Field>
+                <FieldLabel htmlFor="invite">Invite link</FieldLabel>
+                <Input id="invite" readOnly value={invite ?? ''} onFocus={(e) => e.target.select()} />
+                <FieldDescription>Send it to everyone who’s playing. It’s also on your group page.</FieldDescription>
+              </Field>
+              <Button variant="outline" className="self-start" onClick={() => sendInvite({ code: made!.code, title: v.title.trim(), minBudget: Number(v.minBudget), date: v.date })}>
+                <Share2Icon data-icon="inline-start" />Share invite link
+              </Button>
             </FieldGroup>
           </Step>
         </Steps>
