@@ -67,37 +67,46 @@ export function countdown(date: string) {
 
 export const link = (path: string) => `${location.origin}/#/${path}`;
 
-/** Resolves to true once the link has actually gone somewhere. */
-export async function share(url: string, text: string) {
-  if (navigator.share) {
-    try { await navigator.share({ text, url }); return true; } catch (e) { if ((e as Error).name === 'AbortError') return false; }
+/** Shares a message whose link is its last line. The link stays inside the text so every app keeps
+ *  the order (passing it as `url` lets some put it first). Falls back to copying. True once it went somewhere. */
+export async function share(text: string, copied: string, copyOnly = false) {
+  if (!copyOnly && navigator.share) {
+    try { await navigator.share({ text }); return true; } catch (e) { if ((e as Error).name === 'AbortError') return false; }
   }
-  try {
-    await navigator.clipboard.writeText(url);
-    toast.success('Link copied. Paste it somewhere safe.');
-    return true;
-  } catch {
-    return prompt('Copy this link', url) !== null;
-  }
+  try { await navigator.clipboard.writeText(text); toast.success(copied); return true; }
+  catch { return prompt('Copy this', text) !== null; }
 }
 
-/** The one invite message, the same whether it's shared or copied. The link goes last, inside the text,
- *  so every app keeps the order (passing it as `url` lets some put it first). */
-type Invite = Pick<Game, 'code' | 'title' | 'minBudget' | 'date'>;
-export const inviteText = (g: Invite) => [
+type About = Pick<Game, 'title' | 'minBudget' | 'date'>;
+const spend = (g: About) => `🎁 At least ${rupees(g.minBudget)} a gift${g.date ? ` · 📅 swapped on ${day(g.date)}` : ''}`;
+
+/** The one invite message, the same whether it's shared or copied. */
+export const inviteText = (g: About & Pick<Game, 'code'>) => [
   `🎅 You're invited to our Secret Santa: ${g.title}`,
-  `🎁 At least ${rupees(g.minBudget)} a gift${g.date ? ` · 📅 swapped on ${day(g.date)}` : ''}`,
+  spend(g),
   'Join, then tap a few things that sound like you. Names get drawn once everyone is in.',
   link(`j/${g.code}`),
 ].join('\n');
 
-export async function sendInvite(g: Invite, copyOnly = false) {
-  const text = inviteText(g);
-  if (!copyOnly && navigator.share) {
-    try { await navigator.share({ text }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
-  }
-  try { await navigator.clipboard.writeText(text); toast.success('Invite copied. Paste it in your group chat.'); }
-  catch { prompt('Copy this invite', text); }
+export const sendInvite = (g: About & Pick<Game, 'code'>, copyOnly = false) =>
+  share(inviteText(g), 'Invite copied. Paste it in your group chat.', copyOnly);
+
+/** A player's own link: their only way back in. Shared, copied and downloaded as this same text. */
+export const keyText = (g: About, name: string, token: string) => [
+  `🔑 My private Secret Santa link · ${g.title}`,
+  `I'm ${name} in this group.`,
+  spend(g),
+  "It's my only way back in. Don't forward it: anyone with it can see who I'm gifting.",
+  link(`p/${token}`),
+].join('\n');
+
+/** Saves text to the device as a .txt file. */
+export function download(name: string, text: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  a.download = `${name.replace(/[\\/:*?"<>|]+/g, ' ').trim()}.txt`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 export const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;

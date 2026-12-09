@@ -1,6 +1,6 @@
 import { LAST_DAY } from '../../../shared/prompts.js';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
-import { CopyIcon, GiftIcon, PartyPopperIcon, RefreshCwIcon, SettingsIcon, Share2Icon, UserIcon, UsersIcon, XIcon } from 'lucide-react';
+import { CopyIcon, DownloadIcon, GiftIcon, PartyPopperIcon, RefreshCwIcon, SettingsIcon, Share2Icon, UserIcon, UsersIcon, XIcon } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { AppShell, Panel, SectionNav, type Tab } from '@/lib/shell';
 import { toast } from '@/components/ui/toast';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
-import { api, day, forget, link, remember, sendInvite, share, terms, today, tomorrow, type Data } from '@/lib/api';
+import { api, day, download, forget, keyText, link, remember, sendInvite, share, terms, today, tomorrow, type Data } from '@/lib/api';
 import { Facts, Section, Sheet, useBusy, useOnReturn } from '@/lib/shared';
 import { Gift } from '@/lib/festive';
 import Chit from './chit';
@@ -136,23 +136,59 @@ function Opened({ data }: { data: Data }) {
   );
 }
 
-// Lose this link and the site cannot give it back, so it lives in the top bar (and a welcome) until saved.
-function useKeptLink(token: string, title: string) {
+// Lose this link and the site cannot give it back. On the first visit a copy downloads as a text file
+// and a dialog shows it; the top bar (and a welcome) keep asking until the player says it's saved.
+function useKeptLink(token: string, data?: Data) {
   const key = `parchi-kept-${token}`;
   const [kept, setKept] = useState(() => { try { return !!localStorage.getItem(key); } catch { return false; } });
-  const save = async () => {
-    if (!(await share(link(`p/${token}`), `My private Secret Santa link for ${title}. Don't forward it.`))) return;
-    try { localStorage.setItem(key, '1'); } catch { /* private mode */ }
-    setKept(true);
-  };
-  return { kept, save };
+  const [open, setOpen] = useState(false);
+  const [downloaded, setDownloaded] = useState(false);
+  const text = data ? keyText(data.game, data.me.name, token) : '';
+  const file = data ? `Secret Santa - ${data.game.title} - ${data.me.name}` : '';
+  useEffect(() => {
+    if (!text || kept) return;
+    // ponytail: once per device; private mode (no storage) skips it rather than downloading on every visit
+    try { if (localStorage.getItem(`parchi-seen-${token}`)) return; localStorage.setItem(`parchi-seen-${token}`, '1'); } catch { return; }
+    download(file, text);
+    setDownloaded(true);
+    setOpen(true);
+  }, [!!text]); // runs once the data is in
+  const markKept = () => { try { localStorage.setItem(key, '1'); } catch { /* private mode */ } setKept(true); };
+  return { kept, open, setOpen, downloaded, text, file, markKept, token, show: () => setOpen(true) };
 }
 
-function KeepLink({ kept, save }: ReturnType<typeof useKeptLink>) {
-  return kept
-    ? <Button variant="ghost" size="sm" className="shrink-0 text-mist" onClick={save}>🔑 My link</Button>
-    : <Button variant="attention" size="sm" className="shrink-0" onClick={save}
-        title="Your only way back in">🔑 Save your link</Button>;
+function KeepLink(k: ReturnType<typeof useKeptLink>) {
+  return (
+    <>
+      {k.kept
+        ? <Button variant="ghost" size="sm" className="shrink-0 text-mist" onClick={k.show}>🔑 My link</Button>
+        : <Button variant="attention" size="sm" className="shrink-0" onClick={k.show} title="Your only way back in">🔑 Save your link</Button>}
+      <AlertDialog open={k.open} onOpenChange={k.setOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>🔑 Keep your link safe</AlertDialogTitle>
+            <AlertDialogDescription>
+              {k.downloaded && 'We’ve saved a copy to your downloads. '}
+              It’s the only way back to your page: there’s no login, and we can’t send it again. Don’t forward it.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <Input readOnly aria-label="Your private link" value={link(`p/${k.token}`)} onFocus={(e) => e.target.select()} />
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => share(k.text, 'Link copied. Paste it somewhere safe.').then((ok) => ok && k.markKept())}>
+              <Share2Icon data-icon="inline-start" />Share or copy
+            </Button>
+            <Button variant="outline" onClick={() => download(k.file, k.text)}>
+              <DownloadIcon data-icon="inline-start" />Download
+            </Button>
+          </div>
+          <AlertDialogFooter>
+            {!k.kept && <AlertDialogCancel>Later</AlertDialogCancel>}
+            <AlertDialogAction onClick={k.markKept}>{k.kept ? 'Done' : 'I’ve saved it'}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
 }
 
 // First thing a new player sees, until the link is saved.
@@ -257,7 +293,7 @@ export function Player({ token }: { token: string }) {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState('');
   const desktop = useWide();
-  const keep = useKeptLink(token, data?.game.title ?? '');
+  const keep = useKeptLink(token, data);
   const [picked, setPicked] = useState({ tab: '', phase: '' }); // a pick lasts until the game moves on
   const unwrapped = useRef(false);
   const reload = useCallback(async () => {
@@ -323,7 +359,7 @@ export function Player({ token }: { token: string }) {
       </>)}
 
       {!game.revealed && panel('you', <>
-        {!keep.kept && <Welcome name={me.name} save={keep.save} />}
+        {!keep.kept && <Welcome name={me.name} save={keep.show} />}
         <Sheet className="overflow-clip" title="Your page" description="No need to describe yourself. Tap whatever sounds like you, and your Secret Santa will read it.">
           {form}
         </Sheet>
