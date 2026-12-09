@@ -98,7 +98,7 @@ const isRevealed = (g) => !!g.drawn_at && !!g.exchange_date && g.exchange_date <
 
 const publicGame = (g) => ({
   code: g.code, title: g.title, minBudget: g.min_budget,
-  date: g.exchange_date, note: g.note, drawn: !!g.drawn_at, revealed: isRevealed(g),
+  date: g.exchange_date, drawn: !!g.drawn_at, revealed: isRevealed(g), unwrapped: !!g.unwrapped_at,
 });
 
 async function addPlayer(db, code, name, organiser) {
@@ -137,8 +137,8 @@ async function api(request, db, path, env) {
     if (!title || !name) throw new Fail('Give the group a name and tell us yours.');
     if (!(budget >= 1 && budget <= 10_000_000)) throw new Fail('Set a minimum budget of at least ₹1.');
     const code = hex(8);
-    await db.prepare('INSERT INTO games (code, title, min_budget, exchange_date, note) VALUES (?, ?, ?, ?, ?)')
-      .bind(code, title, budget, date, text(body.note, 280)).run();
+    await db.prepare('INSERT INTO games (code, title, min_budget, exchange_date) VALUES (?, ?, ?, ?)')
+      .bind(code, title, budget, date).run();
     return json({ token: await addPlayer(db, code, name, 1) }, 201);
   }
 
@@ -202,10 +202,10 @@ async function api(request, db, path, env) {
       game: publicGame(game),
       me: {
         id: me.id, name: me.name, organiser: !!me.is_organiser, ready: !!me.ready,
-        profile: cleanProfile(JSON.parse(me.profile)), ideas: me.ideas, opened: !!me.opened_at,
+        profile: cleanProfile(JSON.parse(me.profile)), opened: !!me.opened_at,
       },
       players: results.map((p) => ({ id: p.id, name: p.name, organiser: !!p.is_organiser, ready: !!p.ready, opened: !!p.opened_at })),
-      recipient: to ? { name: to.name, profile: cleanProfile(JSON.parse(to.profile)), words: Object.entries(counts).map(([word, count]) => ({ word, count })).sort((a, b) => b.count - a.count || a.word.localeCompare(b.word)) } : null,
+      recipient: to ? { id: me.gives_to, name: to.name, profile: cleanProfile(JSON.parse(to.profile)), words: Object.entries(counts).map(([word, count]) => ({ word, count })).sort((a, b) => b.count - a.count || a.word.localeCompare(b.word)) } : null,
     });
   }
 
@@ -224,7 +224,9 @@ async function api(request, db, path, env) {
 
   if (path === '/api/game/date' && method === 'PUT') {
     if (!me.is_organiser) throw new Fail('Only the organiser can change the reveal day.', 403);
-    if (isRevealed(game)) throw new Fail('The Santas are already revealed, so the day is fixed.', 409);
+    // On the reveal day the host may still push it later, until someone opens their gift; after that it is fixed.
+    if (isRevealed(game) && game.exchange_date < dayFromNow(0)) throw new Fail('The reveal day has passed, so it is fixed.', 409);
+    if (isRevealed(game) && game.unwrapped_at) throw new Fail('Someone has already seen their Secret Santa, so the day is fixed.', 409);
     await db.prepare('UPDATE games SET exchange_date = ? WHERE id = ?').bind(revealDay(body.date, dayFromNow(game.drawn_at ? 0 : 1)), game.id).run();
     return json({ ok: true });
   }
@@ -259,21 +261,23 @@ async function api(request, db, path, env) {
     return json({ ok: true });
   }
 
+  if (path === '/api/me/unwrapped' && method === 'POST') {
+    if (!isRevealed(game)) throw new Fail('It is not the reveal day yet.', 409);
+    await db.prepare('UPDATE games SET unwrapped_at = COALESCE(unwrapped_at, CURRENT_TIMESTAMP) WHERE id = ?').bind(game.id).run();
+    return json({ ok: true });
+  }
+
   if (path === '/api/me/opened' && method === 'POST') {
     if (!game.drawn_at) throw new Fail('The names are not drawn yet.', 409);
     await db.prepare('UPDATE players SET opened_at = COALESCE(opened_at, CURRENT_TIMESTAMP) WHERE id = ?').bind(me.id).run();
     return json({ ok: true });
   }
 
-  if (path === '/api/me/ideas' && method === 'PUT') {
-    await db.prepare('UPDATE players SET ideas = ? WHERE id = ?').bind(text(body.ideas, 2000), me.id).run();
-    return json({ ok: true });
-  }
-
   const about = path.match(/^\/api\/words\/(\d+)$/);
   if (about && method === 'PUT') {
     const id = Number(about[1]);
-    const them = id !== me.id && await db.prepare('SELECT id FROM players WHERE id = ? AND game_id = ?').bind(id, game.id).first();
+    // Not yourself, and not your own match: your words are for the other Santas.
+    const them = id !== me.id && id !== me.gives_to && await db.prepare('SELECT id FROM players WHERE id = ? AND game_id = ?').bind(id, game.id).first();
     if (!them) throw new Fail('You can only describe other people in your group.', 404);
     const words = WORDS.filter((w) => Array.isArray(body.words) && body.words.includes(w));
     if (words.length > WORDS_MAX) throw new Fail(`Pick up to ${WORDS_MAX} words.`);

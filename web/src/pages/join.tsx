@@ -37,12 +37,11 @@ export function Join({ code }: { code: string }) {
     <>
       <PageTitle title={`You’re invited to ${game.title}`}>
         <p>{terms(game)}</p>
-        {game.note && <p>{game.note}</p>}
         <p>Already in: {names.join(', ')}</p>
       </PageTitle>
       {already && !someoneElse ? (
         <Sheet festive title={`You’re already in, ${already.name}`}>
-          <Button className="h-11 text-base" onClick={() => { location.hash = `#/p/${already.token}`; }}>
+          <Button onClick={() => { location.hash = `#/p/${already.token}`; }}>
             {already.drawn && !already.opened ? '🎁 Open your chit' : 'Go to your page'}
           </Button>
           {!game.drawn && <Button variant="link" onClick={() => setSomeoneElse(true)}>Someone else is joining on this device</Button>}

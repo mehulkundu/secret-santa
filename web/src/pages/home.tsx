@@ -1,15 +1,14 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { PlusIcon } from 'lucide-react';
-import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { LAST_DAY } from '../../../shared/prompts.js';
 import { api, countdown, day, myGroups, remember, rupees, saved, tomorrow, type Mine } from '@/lib/api';
-import { PageTitle, Philosophy, Sheet, Submit, useBusy, useFull, useOnReturn } from '@/lib/shared';
+import { PageTitle, Philosophy, SHEET, Sheet, Submit, useBusy, useFull, useOnReturn } from '@/lib/shared';
+import { GlowCard, Step, Steps } from '@/lib/festive';
 import { Loading } from './states';
 
 const STEPS = [
@@ -31,79 +30,82 @@ function status(g: Mine) {
 function GroupCard({ g }: { g: Mine }) {
   const s = status(g);
   return (
-    <a href={`#/p/${g.token}`} className="block rounded-xl">
-      <Card className={`gap-3 shadow-xl transition-transform hover:-translate-y-0.5 ${s.order === 0 ? 'ring-4 ring-marigold' : ''}`}>
+    <a href={`#/p/${g.token}`} className="block rounded-lg">
+      <GlowCard className={`${SHEET} transition-transform hover:-translate-y-0.5 ${s.order === 0 ? 'ring-4 ring-marigold' : ''}`}>
         <CardHeader>
-          <CardTitle className="text-2xl font-semibold break-words">{g.title}</CardTitle>
+          <CardTitle className="break-words">{g.title}</CardTitle>
           <p className="text-muted-foreground">You’re {g.name}{g.organiser && ', the organiser'}</p>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          <div className="flex items-center gap-3">
-            <AvatarGroup>
-              {g.names.slice(0, 5).map((n) => (
-                <Avatar key={n}><AvatarFallback>{n.slice(0, 1).toUpperCase()}</AvatarFallback></Avatar>
-              ))}
-              {g.names.length > 5 && <AvatarGroupCount>+{g.names.length - 5}</AvatarGroupCount>}
-            </AvatarGroup>
-            <span>{g.names.length} joined</span>
+          <div className="flex flex-wrap gap-2">
+            {g.names.slice(0, 3).map((n) => <Badge key={n} variant="outline" className="max-w-full break-all">{n}</Badge>)}
+            {g.names.length > 3 && <Badge variant="secondary">+{g.names.length - 3} {g.names.length - 3 === 1 ? 'other' : 'others'}</Badge>}
           </div>
           <p className="text-muted-foreground">
             💰 At least {rupees(g.minBudget)}
             {g.date && <><br />📅 {day(g.date)}, {countdown(g.date).toLowerCase()}</>}
           </p>
           <div className="flex flex-col items-start gap-1 border-t pt-3">
-            <Badge variant={s.order < 2 ? 'default' : 'secondary'} className="h-auto px-3 py-1 text-sm">{s.badge}</Badge>
+            <Badge variant={s.order < 2 ? 'default' : 'secondary'} >{s.badge}</Badge>
             <span>{s.todo}</span>
           </div>
         </CardContent>
-      </Card>
+      </GlowCard>
     </a>
   );
 }
 
+/** Starting a group is the onboarding: three short steps, one thing to decide on each. */
 function StartForm() {
   const [busy, run] = useBusy();
   const full = useFull();
-  const start = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const body = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
-    run(async () => {
-      const { token } = await api<{ token: string }>('/api/games', { method: 'POST', body });
-      remember(token, body.title);
-      location.hash = `#/p/${token}`;
-    });
-  };
+  const [step, setStep] = useState(1);
+  const [v, setV] = useState({ title: '', name: '', minBudget: '500', date: '' });
+  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((o) => ({ ...o, [k]: e.target.value }));
+  const ok = [v.title.trim() && v.name.trim(), Number(v.minBudget) >= 1 && v.date];
+  const start = () => run(async () => {
+    const { token } = await api<{ token: string }>('/api/games', { method: 'POST', body: v });
+    remember(token, v.title);
+    location.hash = `#/p/${token}`;
+  });
   if (full) return null; // the banner at the top says why
   return (
-    <Sheet title="Start a group" festive>
-      <form onSubmit={start}>
-        <FieldGroup>
-          <Field>
-            <FieldLabel htmlFor="title">Group name</FieldLabel>
-            <Input id="title" name="title" required maxLength={60} placeholder="Design team, the cousins, Flat 302" />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="name">Your name</FieldLabel>
-            <Input id="name" name="name" required maxLength={40} autoComplete="given-name" />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="minBudget">Minimum spend per gift (₹)</FieldLabel>
-            <Input id="minBudget" name="minBudget" type="number" inputMode="numeric" min={1} max={10000000} step={1} required defaultValue="500" />
-            <FieldDescription>There is no upper limit.</FieldDescription>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="date">Reveal day</FieldLabel>
-            <Input id="date" name="date" type="date" min={tomorrow()} max={LAST_DAY} required />
-            <FieldDescription>You swap gifts, and everyone finds out who their Santa was. Latest 9 January: the site closes on the 10th.</FieldDescription>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="note">A line for your people (optional)</FieldLabel>
-            <Textarea id="note" name="note" maxLength={280} placeholder="Handmade is very welcome" />
-          </Field>
-          <Submit busy={busy}>Start the group</Submit>
-        </FieldGroup>
-      </form>
-    </Sheet>
+    <section id="start" className="flex scroll-mt-24 flex-col gap-3">
+      <h2 className="type-subhead text-mist">Start a group</h2>
+      <div className="candy letter">
+        <Steps step={step} onStepChange={setStep}
+          linear completeButtonText="Start the group" onFinalStepCompleted={start}
+          nextButtonProps={{ disabled: busy || !ok[step - 1] }}>
+          <Step title="Your group" description="Who’s playing">
+            <FieldGroup className="py-4">
+              <Field>
+                <FieldLabel htmlFor="title">Group name</FieldLabel>
+                <Input id="title" required maxLength={60} value={v.title} onChange={set('title')} placeholder="Design team, the cousins, Flat 302" />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="name">Your name</FieldLabel>
+                <Input id="name" required maxLength={40} autoComplete="given-name" value={v.name} onChange={set('name')} />
+                <FieldDescription>You’ll get one invite link to send to your people.</FieldDescription>
+              </Field>
+            </FieldGroup>
+          </Step>
+          <Step title="The gift" description="Spend and day">
+            <FieldGroup className="py-4">
+              <Field>
+                <FieldLabel htmlFor="minBudget">Minimum spend per gift (₹)</FieldLabel>
+                <Input id="minBudget" type="number" inputMode="numeric" min={1} max={10000000} step={1} required value={v.minBudget} onChange={set('minBudget')} />
+                <FieldDescription>There is no upper limit.</FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="date">Reveal day</FieldLabel>
+                <Input id="date" type="date" min={tomorrow()} max={LAST_DAY} required value={v.date} onChange={set('date')} />
+                <FieldDescription>You swap gifts, and everyone finds out who their Santa was. Latest 9 January: the site closes on the 10th.</FieldDescription>
+              </Field>
+            </FieldGroup>
+          </Step>
+        </Steps>
+      </div>
+    </section>
   );
 }
 
@@ -128,7 +130,7 @@ export function Home() {
           <PageTitle title="Your groups" />
           {sorted.map((g) => <GroupCard key={g.token} g={g} />)}
           {starting || full ? <StartForm /> : (
-            <Button variant="outline" className="h-11 text-base" onClick={() => setStarting(true)}>
+            <Button variant="outline" onClick={() => setStarting(true)}>
               <PlusIcon data-icon="inline-start" />Start another group
             </Button>
           )}
@@ -136,18 +138,14 @@ export function Home() {
         </>
       ) : (
         <>
-          <PageTitle title="Give something only you would have thought of">
-            <p>A Secret Santa where you get to know the person whose name you draw. No product lists, no shop links, no ads.</p>
-          </PageTitle>
+          <div className="flex flex-col gap-8">
+            <PageTitle title="Give something only you would have thought of">
+              <p>A Secret Santa where you get to know the person whose name you draw. No product lists, no shop links, no ads.</p>
+            </PageTitle>
+            <Philosophy />
+          </div>
           {error && <Sheet title="Couldn’t load your groups" description={error} />}
-          <Philosophy />
           <StartForm />
-          <section className="flex flex-col gap-3 px-2">
-            <h2 className="text-xl font-semibold">How it goes</h2>
-            <ol className="flex list-decimal flex-col gap-2 pl-5 text-mist">
-              {STEPS.map((s) => <li key={s}>{s}</li>)}
-            </ol>
-          </section>
         </>
       )}
     </>

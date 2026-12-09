@@ -1,48 +1,65 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Crumple, tok } from '@/lib/festive';
 
-type Paper = { open: () => Promise<void>; toss: () => Promise<void>; dispose: () => void };
+const W = 640, H = 440;
+const PEEK_MS = 3000;
 
-/** The waiting chit: a ball of paper that opens to the name, then hands over to the profile. */
-export default function Chit({ name, onOpen, onDone }: { name: string; onOpen: () => void; onDone: () => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const paper = useRef<Paper>(null);
-  const [stage, setStage] = useState<'ball' | 'opening' | 'open'>('ball');
-  // No motion wanted, or no WebGL: no empty box, the profile simply appears on tap.
+/** The chit's face: ruled paper with the name written by hand. Drawn once the handwriting font is ready. */
+async function paper(name: string) {
+  const hand = tok('hand'); // the handwriting family, from index.css
+  await document.fonts.load(`96px ${hand}`).catch(() => {});
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  g.fillStyle = tok('paper-warm'); g.fillRect(0, 0, W, H);
+  g.strokeStyle = tok('paper-line'); g.lineWidth = 2;
+  for (const y of [120, 220, 320]) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  g.fillStyle = tok('ink'); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  let size = 120; // shrink long names to fit between the margins
+  do { g.font = `${size}px ${hand}`; size -= 4; } while (g.measureText(name).width > W - 80 && size > 40);
+  g.translate(W / 2, 212); g.rotate(-0.03);
+  g.fillText(name, 0, 0);
+  return c.toDataURL('image/png');
+}
+
+/**
+ * The only place the name ever shows. A crumpled ball: tap it, it opens to the handwritten name,
+ * and a few seconds later it crumples itself again. onOpen fires on every peek, onDone when it closes.
+ */
+export default function Chit({ name, seen, onOpen, onDone }: { name: string; seen: boolean; onOpen: () => void; onDone: () => void }) {
+  const [src, setSrc] = useState('');
+  const [peek, setPeek] = useState(false);
+  const [closeKey, setCloseKey] = useState(0);
+  // No motion wanted, or no WebGL: no paper, a button shows the name for a moment.
   const [motion, setMotion] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const [ready, setReady] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => { paper(name).then(setSrc); }, [name]);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
-  useEffect(() => {
-    let gone = false;
-    if (!motion) return;
-    import('@/lib/crumple').then(({ crumple }) => {
-      if (!gone && canvas.current) paper.current = crumple(canvas.current, name);
-      setReady(true);
-    }).catch(() => setMotion(false));
-    return () => { gone = true; paper.current?.dispose(); paper.current = null; };
-  }, [name, motion]);
-
-  const open = async () => {
+  const show = () => {
+    clearTimeout(timer.current);
+    setPeek(true);
     onOpen();
-    if (!paper.current) return onDone();
-    setStage('opening');
-    await paper.current.open();
-    setStage('open');
+    timer.current = window.setTimeout(() => { setPeek(false); setCloseKey((k) => k + 1); onDone(); }, PEEK_MS);
   };
 
   return (
-    <div className="flex flex-col items-center gap-3 text-center">
-      {motion && <canvas ref={canvas} onClick={stage === 'ball' ? open : undefined}
-        className={`h-72 w-full ${stage === 'ball' ? 'cursor-pointer' : ''}`}
-        role="img" aria-label={stage === 'open' ? `You are Secret Santa for ${name}` : 'Your chit, still folded'} />}
-      {stage === 'open' ? (
-        <Button className="h-11 px-8 text-base" onClick={async () => { await paper.current?.toss(); onDone(); }}>Get to know {name}</Button>
+    <div className="flex flex-col gap-2">
+      <h2 className="type-heading">{seen ? 'Your chit' : 'Your chit is ready'}</h2>
+      {motion ? (
+        src && (
+          <Crumple src={src} alt="Your chit, crumpled" width={340} height={234} sceneHeight={220} startCrumpled
+            crumpleAmount={1} releaseDuration={0.6} releaseBehavior="restore" closeKey={closeKey}
+            onError={() => setMotion(false)} onStateChange={(s) => { if (s === 'flat') show(); }} />
+        )
+      ) : peek ? (
+        <p className="type-hand text-paper">{name}</p>
       ) : (
-        <>
-          <Button className="h-11 px-8 text-base" disabled={stage === 'opening' || (motion && !ready)} onClick={open}>Open your chit</Button>
-          <p className="text-sm text-mist">Make sure nobody is peeking.</p>
-        </>
+        <Button size="lg" className="self-start" onClick={show}>{seen ? 'See who it is' : 'Open your chit'}</Button>
       )}
+      <p className="type-caption text-mist">{seen ? 'Tap to see who you’re gifting.' : `${motion ? 'Tap to open. ' : ''}Make sure nobody is peeking.`}</p>
+      {peek && <p role="status" className="sr-only">You are Secret Santa for {name}</p>}
     </div>
   );
 }

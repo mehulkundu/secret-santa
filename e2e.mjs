@@ -32,9 +32,11 @@ const ids = (await call('/api/me', 'GET', null, org))[1].players.map((p) => p.id
 const say = (t, id, words) => call(`/api/words/${id}`, 'PUT', { words }, t).then((r) => r[0]);
 assert.equal(await say(org, ids[0], ['Funny']), 404, 'not about yourself');
 assert.equal(await say(org, 999999, ['Funny']), 404, 'only your group');
-assert.equal(await say(org, ids[1], ['Funny', 'Warm', 'Calm', 'Curious']), 400, 'three at most');
-for (const [i, t] of tokens.entries()) for (const [j, id] of ids.entries()) if (i !== j) assert.equal(await say(t, id, ['Warm', 'Rude']), 200);
-assert.deepEqual((await call('/api/me', 'GET', null, org))[1].said[ids[1]], ['Warm'], 'only listed words are kept');
+const match = await Promise.all(tokens.map(async (t) => (await call('/api/me', 'GET', null, t))[1].recipient.id));
+assert.equal(await say(org, ids.find((id, j) => j !== 0 && id !== match[0]), ['Funny', 'Warm', 'Calm', 'Curious']), 400, 'three at most');
+for (const [i, t] of tokens.entries()) for (const [j, id] of ids.entries()) if (i !== j) assert.equal(await say(t, id, ['Warm', 'Rude']), id === match[i] ? 404 : 200, 'words go to everyone but your own match');
+const other = ids.find((id, j) => j !== 0 && id !== match[0]);
+assert.deepEqual((await call('/api/me', 'GET', null, org))[1].said[other], ['Warm'], 'only listed words are kept');
 const drawn = [];
 for (const t of tokens) {
   const [, data] = await call('/api/me', 'GET', null, t);
@@ -57,6 +59,7 @@ assert.equal((await call('/api/me', 'GET', null, 'nope'))[0], 401);
 const setDay = (date, t) => call('/api/game/date', 'PUT', { date }, t).then((r) => r[0]);
 const view = async () => Promise.all(tokens.map(async (t) => (await call('/api/me', 'GET', null, t))[1]));
 assert.ok((await view()).every((d) => d.santa === null && !d.game.revealed), 'no Santa before the day');
+assert.equal((await call('/api/me/unwrapped', 'POST', {}, tokens[1]))[0], 409, 'no gift to open before the day');
 assert.equal(await setDay(ist(0), tokens[1]), 403, 'only the organiser');
 assert.equal(await setDay(ist(-1), org), 400, 'not into the past');
 assert.equal(await setDay(ist(5), org), 200);
@@ -66,7 +69,11 @@ for (const d of after) {
   const giver = after.find((o) => o.recipient.name === d.me.name);
   assert.equal(d.santa, giver.me.name, 'each person sees exactly who drew them');
 }
-assert.equal(await setDay(ist(5), org), 409, 'no un-revealing');
+assert.equal(await setDay(ist(5), org), 200, 'the host can still delay on the reveal day');
+assert.ok((await view()).every((d) => d.santa === null && !d.game.revealed), 'delaying hides the Santas again');
+assert.equal(await setDay(ist(0), org), 200);
+assert.equal((await call('/api/me/unwrapped', 'POST', {}, tokens[1]))[0], 200);
+assert.equal(await setDay(ist(5), org), 409, 'once someone has seen their Santa, the day is fixed');
 // No draw on the reveal day itself, and nothing past the closing date.
 const make = (date) => call('/api/games', 'POST', { title: 'E2E test', name: 'Asha', minBudget: 500, date });
 assert.equal((await make(ist(0)))[0], 400, 'reveal day must leave time to draw');

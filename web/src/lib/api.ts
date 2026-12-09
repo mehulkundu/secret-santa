@@ -1,14 +1,14 @@
 import { toast } from '@/components/ui/toast';
 
 export type Profile = { interests: string[]; picks: Record<string, string[]> };
-export type Game = { code: string; title: string; minBudget: number; date: string; note: string; drawn: boolean; revealed: boolean };
+export type Game = { code: string; title: string; minBudget: number; date: string; drawn: boolean; revealed: boolean; unwrapped: boolean };
 export type Player = { id: number; name: string; organiser: boolean; ready: boolean; opened: boolean };
 export type Mine = Game & { token: string; name: string; organiser: boolean; ready: boolean; opened: boolean; names: string[] };
 export type Data = {
   game: Game;
-  me: Player & { profile: Profile; ideas: string };
+  me: Player & { profile: Profile };
   players: Player[];
-  recipient: { name: string; profile: Profile; words: { word: string; count: number }[] } | null;
+  recipient: { id: number; name: string; profile: Profile; words: { word: string; count: number }[] } | null;
   said: Record<number, string[]>;
   santa: string | null;
 };

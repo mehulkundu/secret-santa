@@ -4,8 +4,8 @@ CREATE TABLE IF NOT EXISTS games (
   title TEXT NOT NULL,
   min_budget INTEGER NOT NULL,
   exchange_date TEXT NOT NULL DEFAULT '',
-  note TEXT NOT NULL DEFAULT '',
   drawn_at TEXT,
+  unwrapped_at TEXT, -- first time anyone opened their reveal gift. Existing DB: ALTER TABLE games ADD COLUMN unwrapped_at TEXT;
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS players (
@@ -16,7 +16,6 @@ CREATE TABLE IF NOT EXISTS players (
   is_organiser INTEGER NOT NULL DEFAULT 0,
   profile TEXT NOT NULL DEFAULT '{}',
   ready INTEGER NOT NULL DEFAULT 0,
-  ideas TEXT NOT NULL DEFAULT '',
   gives_to INTEGER,
   opened_at TEXT,
   UNIQUE (game_id, name)

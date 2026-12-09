@@ -3,20 +3,27 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter-tight";
 @import "@fontsource-variable/lora";
 @import "@fontsource-variable/lora/wght-italic.css";
+@import "@fontsource-variable/caveat";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-heading: var(--font-sans);
-    --font-sans: 'Lora Variable', Georgia, serif;
-    --color-pine: #11392f;
-    --color-paper: #fbfcf8;
-    --color-mist: #cfdcd3;
-    --color-marigold: #f4b23e;
-    --color-ink: #1d2a5c;
-    --color-post: #a81f2d;
+    /* TWO FONTS. Serif (Lora) is the voice: headings, titles, names. Sans (Inter Tight) is the tool: body, buttons, labels, inputs. */
+    --font-serif: 'Lora Variable', Georgia, serif;
+    --font-sans: 'Inter Tight Variable', system-ui, sans-serif;
+    --font-hand: var(--hand); /* handwriting: only for things a person would write by hand, like the chit */
+    --font-heading: var(--font-serif);
+    --color-sky: var(--sky);
+    --color-sky-light: var(--sky-light);
+    --color-sky-deep: var(--sky-deep);
+    --color-paper: var(--paper);
+    --color-mist: var(--mist);
+    --color-marigold: var(--marigold);
+    --color-ink: var(--ink);
+    --color-post: var(--post);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -58,30 +65,78 @@
 }
 
 :root {
-    /* Letter paper is the surface; the pine green sits behind it. */
-    --background: #fbfcf8; --foreground: #1d2a5c;
-    --card: #fbfcf8; --card-foreground: #1d2a5c;
-    --popover: #fbfcf8; --popover-foreground: #1d2a5c;
-    --primary: #a81f2d; --primary-foreground: #ffffff;
-    --secondary: #eef0f5; --secondary-foreground: #1d2a5c;
-    --muted: #eef0ea; --muted-foreground: #5b6482;
-    --accent: #eef0ea; --accent-foreground: #1d2a5c;
-    --destructive: #a81f2d;
-    --border: #dcded9; --input: #d3d6cf; --ring: #f4b23e;
-    --radius: 0.625rem;
+    /* PALETTE: the only place a colour is written. Everything else references these.
+       The room is a snowy night sky (the snow globe's sky, darker). Paper is the letter, pines stand
+       at the bottom, marigold and post are the two accents. */
+    --sky-light: #1a3163; --sky: #0e1d3d; --sky-deep: #081226; --globe-sky: #16305a;
+    --pine-mid: #17503f; --pine-night: #0a2a21; --pine-wire: #2a3a52; --bark: #5b3a29;
+    --paper: #fbfcf8; --paper-warm: #f7f1e3; --paper-line: #e2d5bd; --snow: #e9f0ee;
+    --mist: #c9d4e8;
+    /* The handwriting family lives here (not only in @theme) so canvas code can read it with tok('hand'). */
+    --hand: 'Caveat Variable', cursive;
+    --marigold: #f4b23e;
+    --ink: #1d2a5c; --ink-soft: #5b6482;
+    --post: #a81f2d;
+    --bulb-red: #e5484d; --bulb-mint: #7fd1ae; --bulb-blue: #6ea8fe;
+
+    /* SEMANTIC: what shadcn parts and new components should use. Context rule:
+       on the sky use paper / mist / marigold; on a sheet use foreground / muted-foreground. */
+    --background: var(--paper); --foreground: var(--ink);
+    --card: var(--paper); --card-foreground: var(--ink);
+    --popover: var(--paper); --popover-foreground: var(--ink);
+    --primary: var(--post); --primary-foreground: #fff;
+    --secondary: #eef0f5; --secondary-foreground: var(--ink);
+    --muted: #eef0ea; --muted-foreground: var(--ink-soft);
+    --accent: #eef0ea; --accent-foreground: var(--ink);
+    --destructive: var(--post);
+    --border: #dcded9; --input: #d3d6cf; --ring: var(--marigold);
+
+    /* SHAPE: one radius. Sheets, buttons, inputs, cards use --radius-lg (8px); chips and badges are pills. */
+    --radius: 0.5rem;
+    /* Sheet shadow is night-dark, not grey, so the paper sits in the sky instead of floating over it. */
+    --shadow-sheet: inset 0 1px 0 #fff, 0 1px 2px rgb(3 8 22 / .4), 0 18px 34px -14px rgb(3 8 22 / .7), 0 40px 60px -30px rgb(3 8 22 / .55);
+
+    /* LAYOUT: one column, one gutter. Used by lib/shell.tsx; pages never set widths or gutters. */
+    --column: 36rem; --gutter: 1rem;
+    /* Height of the phone nav bar and the room the desktop dock needs. Sticky things sit above them. */
+    --nav-h: 4rem; --dock-h: 6rem;
+
+    /* MOTION */
+    --ease-out: cubic-bezier(.2, .8, .2, 1);
 }
 
 @layer base {
   * { @apply border-border outline-ring/50; }
   html { @apply font-sans; font-size: 17px; }
-  body { @apply text-paper; font-variant-numeric: lining-nums; min-height: 100dvh; background: radial-gradient(120% 60% at 50% 0%, #1d5645, #11392f 55%, #0d2e26) fixed #11392f; }
+  h1, h2, h3, h4 { font-family: var(--font-serif); }
+  body { @apply text-paper; font-variant-numeric: lining-nums; min-height: 100dvh; background: radial-gradient(120% 60% at 50% 0%, var(--sky-light), var(--sky) 55%, var(--sky-deep)) fixed var(--sky); }
+}
+
+/* TYPE ROLES: the only sizes. Use these instead of text-[..] or ad hoc text-lg/2xl. */
+@utility type-display { font-family: var(--font-serif); font-size: 2.25rem; line-height: 1.15; font-weight: 500; letter-spacing: -.02em; text-wrap: balance; @media (min-width: 40rem) { font-size: 3rem; } }
+@utility type-title { font-family: var(--font-serif); font-size: 1.5rem; line-height: 1.2; font-weight: 600; letter-spacing: -.015em; }
+@utility type-heading { font-family: var(--font-serif); font-size: 1.125rem; line-height: 1.35; font-weight: 600; }
+@utility type-subhead { font-family: var(--font-serif); font-size: 1.125rem; line-height: 1.35; font-weight: 400; }
+@utility type-hand { font-family: var(--font-hand); font-size: 3rem; line-height: 1.1; }
+@utility type-body { font-size: .95rem; line-height: 1.625; }
+@utility type-caption { font-size: .875rem; line-height: 1.4; }
+
+/* Letter paper: a sheet with a stationery rule set in from the edge. Radius comes from --radius.
+   The shadow keeps !important only because vendor cards (SpotlightCard) set their own inline. */
+.letter {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sheet) !important;
+}
+.letter::after {
+  content: ''; position: absolute; inset: 7px; border-radius: var(--radius-sm); pointer-events: none; z-index: 2;
+  border: 1px solid color-mix(in srgb, var(--ink) 13%, transparent);
 }
 
 /* Candy-cane edge for the card that matters on a screen. */
 .candy {
   border: 5px solid transparent;
   background: linear-gradient(var(--card), var(--card)) padding-box,
-    repeating-linear-gradient(135deg, #b4222f 0 12px, #fbfcf8 12px 24px) border-box;
+    repeating-linear-gradient(135deg, var(--post) 0 12px, var(--paper) 12px 24px) border-box;
 }
 
 /* Snow: two layers of flakes drifting at different speeds, behind everything. */
@@ -96,10 +151,8 @@ body::before, body::after {
 }
 body::after { background-position: 200px 130px; opacity: .3; animation-duration: 38s; }
 @keyframes snow { to { translate: 0 400px; } }
-.bulb { filter: drop-shadow(0 0 5px currentColor); animation: twinkle 2.8s ease-in-out infinite; }
-@keyframes twinkle { 50% { opacity: .4; } }
-.unfold { animation: unfold .8s cubic-bezier(.2, .8, .2, 1); transform-origin: top center; }
+.unfold { animation: unfold .8s var(--ease-out); transform-origin: top center; }
 @keyframes unfold { from { transform: perspective(900px) rotateX(-80deg); opacity: .2; } }
 @media (prefers-reduced-motion: reduce) {
-  body::before, body::after, .bulb, .unfold { animation: none; }
+  body::before, body::after, .unfold { animation: none; }
 }

@@ -10,6 +10,7 @@ import { toast } from '@/components/ui/toast';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, type Data } from '@/lib/api';
 import { Emoji, Submit, useBusy } from '@/lib/shared';
+import { StickyActions } from '@/lib/shell';
 
 export function ProfileForm({ data, token, onSaved }: { data: Data; token: string; onSaved: () => Promise<unknown> }) {
   const { me } = data;
@@ -63,9 +64,9 @@ export function ProfileForm({ data, token, onSaved }: { data: Data; token: strin
         <Accordion multiple defaultValue={[CATEGORIES[0].key]}>
           {CATEGORIES.map((c) => (
             <AccordionItem key={c.key} value={c.key}>
-              <AccordionTrigger className="py-3.5 text-base">
-                <span className="flex items-center gap-2">
-                  <Emoji of={c.title} />
+              <AccordionTrigger>
+                <span className="flex items-center gap-3">
+                  <Emoji of={c.title} avatar />
                   {c.title}
                   {picks[c.key]?.length > 0 && <Badge variant="secondary">{picks[c.key].length}</Badge>}
                 </span>
@@ -106,12 +107,12 @@ export function ProfileForm({ data, token, onSaved }: { data: Data; token: strin
           </div>
         </FieldSet>
 
-        <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t bg-card px-4 py-3 text-center">
-          <p role="status" className="text-sm text-muted-foreground">
+        <StickyActions>
+          <p role="status" className="type-caption text-muted-foreground">
             {enough ? `${chosen} chosen. More helps your Santa.` : `${chosen} of ${MIN_PICKS} chosen to be ready`}
           </p>
           <Submit busy={busy}>Save my page</Submit>
-        </div>
+        </StickyActions>
       </FieldGroup>
     </form>
   );

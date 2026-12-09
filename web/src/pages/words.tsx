@@ -33,7 +33,8 @@ export function Words({ data, token }: { data: Data; token: string }) {
     };
   }, [flush]);
 
-  const others = data.players.filter((p) => p.id !== data.me.id);
+  // Not yourself, and not the person you're gifting: these words are for the other Santas.
+  const others = data.players.filter((p) => p.id !== data.me.id && p.id !== data.recipient?.id);
   if (!others.length) return null;
 
   const pick = (id: number, words: string[]) => {
@@ -50,7 +51,7 @@ export function Words({ data, token }: { data: Data; token: string }) {
       <Accordion>
         {others.map((p) => (
           <AccordionItem key={p.id} value={String(p.id)}>
-            <AccordionTrigger className="py-3.5 text-base">
+            <AccordionTrigger>
               <span className="flex items-center gap-2 break-all">
                 {p.name}
                 {said[p.id]?.length > 0 && <Badge variant="secondary">{said[p.id].length}</Badge>}
